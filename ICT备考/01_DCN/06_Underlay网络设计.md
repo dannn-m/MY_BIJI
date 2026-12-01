@@ -80,7 +80,7 @@ Underlay 跑三层路由协议，常见选择：
 
 > 📌 最高频判断："EVPN 属于 Underlay 路由协议" → **❌**，EVPN 是 Overlay 的控制面。
 
-## 5. 规划设计流程（顺序题可能考）
+## 5. 规划设计流程（可能以"选出正确步骤顺序"的单选出现）
 
 1. 确定 **Underlay 拓扑**（Spine-Leaf）与 IP 地址规划
 2. 配置 **Loopback 作为 VTEP**，跑 IGP/BGP 打通 Loopback 可达
