@@ -1,149 +1,87 @@
-# MPLS 技术（H12-831 考点，占比 19% · 第二高）
+# MPLS 技术 · 831 专题总纲
 
-> 📌 考纲位置：831 · MPLS 技术（占比 **19%**，第二大）
-> 考法：MPLS 基本概念、LDP、LSP、标签转发、MPLS VPN（CE/PE/P、VRF、RD/RT、双层标签）、PHP。
-> ⚠️ 这是用户反馈"831 不会"的重灾区。MPLS VPN 是重点中的重点，用"快递分拣"类比讲透。
+> 考纲占比：H12-831 的 **19%**。
+> 本专题不再用一篇概述代替整个模块，而是按官方考纲拆成 7 篇。目标：看到题目中的 FEC、标签、LDP 会话、VPNv4 路由或故障现象，能自己推出答案，而不是只背名词。
 
----
+## 1. 官方考纲与本专题的对应关系
 
-## 1. MPLS 是什么（先建立整体印象）
+| H12-831 官方考纲 | 必须会到什么程度 | 对应笔记 |
+|---|---|---|
+| MPLS 基础 | FEC、标签结构、标签空间、LSR/LER、LSP、控制面与转发面 | [[01_MPLS体系与标签转发]] |
+| MPLS 转发 | Push/Swap/Pop、PHP、FIB/LIB/LFIB、FTN/ILM/NHLFE、Tunnel ID | [[01_MPLS体系与标签转发]] |
+| 静态 LSP | 三种节点的表项、标签衔接、单向性、配置与验证 | [[03_LSP建立与配置验证]] |
+| LDP 基本概念 | LSR ID、LDP ID、标签空间、发现机制、消息类型、会话状态 | [[02_LDP会话与标签控制]] |
+| LDP 工作原理 | **DU/DoD、Independent/Ordered、Liberal/Conservative**、标签撤销与释放 | [[02_LDP会话与标签控制]] |
+| LDP 基本配置 | 公网 IGP、LSR ID、全局/接口使能、LSP 触发策略、display 验证 | [[03_LSP建立与配置验证]] |
+| MPLS VPN 基础与路由交互 | CE/PE/P、VRF、RD/RT、VPNv4、MP-BGP、路由交叉与隧道迭代 | [[04_MPLS_VPN路由交互]] |
+| MPLS VPN 报文转发与配置 | 双层标签、逐跳标签栈、PE-CE 路由、配置与验证 | [[05_MPLS_VPN数据转发与部署]] |
+| MPLS VPN 部署与应用 | Intranet/Extranet/Hub-Spoke、跨域 Option A/B/C、私网标签分配 | [[05_MPLS_VPN数据转发与部署]] |
+| OSPF VPN 扩展 | Superbackbone、Domain ID、Sham Link、DN-bit、VPN Route Tag | [[06_OSPF_VPN扩展]] |
+| 综合应用与排障 | 控制面到数据面的完整证据链、综合计算与故障题 | [[07_MPLS综合排障与进阶题]] |
 
-MPLS（Multiprotocol Label Switching，多协议标签交换）：在 IP 报文前**加标签**，中间设备只看标签做**标签交换转发**，不再逐跳查 IP 路由表。
+## 2. 一张图建立整个知识体系
 
-- 一句话：**IP 路由 + 标签转发**，控制面用 IP 路由，数据面用标签交换
-- 工作在"2.5 层"（介于二层、三层之间）
-- 核心价值：**转发快**（查标签比查路由表快）、支持 **VPN / 流量工程 TE / QoS**
-
-> 类比：普通 IP 转发像"每到一个路口都翻地图查路线"；MPLS 像"进高速前贴一张目的地标签，沿途收费站只看标签放行"。
-
-## 2. MPLS 网络角色（必背）
-
-| 角色 | 英文 | 位置 | 作用 |
-|---|---|---|---|
-| **CE** | Customer Edge | 客户侧边缘 | 客户网络设备，接入 PE |
-| **PE** | Provider Edge | 运营商边缘 | 连接 CE，**维护 VRF**，打/剥标签 |
-| **P** | Provider | 运营商核心 | 只做**标签转发**，不感知 VPN |
-
-> 📌 关键：**P 设备不感知 VPN**（只看外层标签转发），PE 才处理 VPN 逻辑。这是高频判断。
-
-## 3. 核心术语（必背）
-
-| 术语 | 含义 |
-|---|---|
-| **LSP** | Label Switched Path，标签交换路径（标签转发走的路） |
-| **FEC** | Forwarding Equivalence Class，转发等价类（同一类报文贴同一标签） |
-| **LDP** | Label Distribution Protocol，标签分发协议，自动建 LSP |
-| **LIB** | 标签信息库（FEC ↔ 标签映射） |
-| **LFIB** | 标签转发信息库（实际转发用） |
-| **PHP** | Penultimate Hop Popping，次末跳弹出 |
-
-## 4. MPLS 基本转发与 LDP
-
-### 标签报文结构
-
+```text
+控制平面：先把“路”和“标签”准备好
+┌──────────────────────────────────────────────────────┐
+│ 公网 IGP：学到各 LSR 的 Loopback/链路网段               │
+│        ↓ 提供 FEC 和下一跳                             │
+│ LDP：发现邻居 → 建会话 → 分配/发布/保存标签 → 建公网 LSP │
+│        ↓                                             │
+│ MP-BGP：PE 间传递 VPNv4 路由 + RT + 私网标签             │
+│        ↓                                             │
+│ VRF：RT 匹配后导入私网路由，并迭代到公网隧道              │
+└──────────────────────────────────────────────────────┘
+                         ↓ 生成转发表项
+转发平面：报文真正经过时只按表执行
+┌──────────────────────────────────────────────────────┐
+│ 入口 PE：查 VRF → 压私网标签 → 压公网标签               │
+│ P：只查最外层标签，执行 Swap；倒数第二跳可 PHP            │
+│ 出口 PE：弹私网标签 → 找到 VPN 实例/下一跳 → 发 IP 给 CE   │
+└──────────────────────────────────────────────────────┘
 ```
-[二层头][标签(20bit)][Exp(3bit)][S(1bit)][TTL(8bit)][IP报文]
-```
-- Label：20 bit 标签值
-- S：栈底标志（1 表示是最后一个标签）
-- 标签可以**嵌套多层**（标签栈）
 
-### LDP 工作流程
+必须分清两条路径：
 
-1. PE/P 之间建立 **LDP 会话**（用 TCP 646、UDP 646 发现邻居）
-2. 下游设备为 FEC **分配标签**，通告给上游（华为默认**下游自主 DU** 模式）
-3. 各设备形成 LIB，构建 LSP
-4. 数据来时贴标签，沿 LSP 逐跳**标签交换**转发
+- **公网隧道建立路径**：IGP → LDP → 公网 LSP。它解决“怎样到达对端 PE”。
+- **私网路由学习路径**：CE → 入口 PE 的 VRF → MP-BGP VPNv4 → 出口 PE 的 VRF → 对端 CE。它解决“客户前缀属于谁、到哪里、用什么私网标签”。
+- 两条路径都成功，才可能有端到端通信。**IP 能通、LDP 会话 Up、BGP 邻居 Established，都不能单独证明业务一定通。**
 
-### PHP（次末跳弹出，必考）
+## 3. 推荐学习顺序
 
-- 倒数第二跳 P 设备就**弹出外层标签**，出口 PE 只需处理内层标签
-- 目的：减轻出口 PE 的负担（少查一次标签）
-- 📌 通过**隐式空标签（Implicit Null，标签值 3）**触发
+1. 先读 [[01_MPLS体系与标签转发]]，彻底弄清“标签由下游分配，但数据从上游流向下游”。
+2. 再读 [[02_LDP会话与标签控制]]，三套标签管理机制必须能画流程、能比较，不能只背全称。
+3. 读 [[03_LSP建立与配置验证]]，把静态 LSP 与 LDP LSP 串起来，并学会看 display 输出。
+4. 读 [[04_MPLS_VPN路由交互]]，先学控制面，再读 [[05_MPLS_VPN数据转发与部署]] 学数据面。
+5. 读 [[06_OSPF_VPN扩展]]，解决 PE-CE 运行 OSPF 时的路由类型、后门链路和防环。
+6. 最后限时完成 [[07_MPLS综合排障与进阶题]]，错题必须回到对应机制重做。
 
-## 5. MPLS VPN（重中之重，本章核心）
+## 4. 学完后应达到的自检标准
 
-### 解决什么问题
+不看答案，能够完成以下任务才算学会：
 
-不同客户（租户）用相同私网地址（如都用 192.168.1.0/24），要在同一运营商骨干网上隔离传输、互不可见。
+- 给出四台 LSR 的标签表，推出每一跳收到/发出的标签栈和 S 位。
+- 解释为什么标签 3 不会真的封装进报文，而标签 0 会。
+- 给定“未收到下游标签”“收到非下一跳邻居标签”两个条件，分别判断 Ordered 与 Liberal 的行为。
+- 说明 DU/DoD 与 Independent/Ordered 不是同一维度，不能混成“DU 就是独立分配”。
+- 根据 RT 的 Export/Import 组合判断两个站点能否互通，并区分单向路由与双向通信。
+- 解释 RD 相同/不同、VRF 是否隔离、RT 是否匹配各自解决什么问题。
+- 面对“VPNv4 路由存在但 VRF 没有路由”，按下一跳、公网隧道、RT、策略顺序排查。
+- 面对“CE 学到路由但业务不通”，继续检查回程路由、私网标签、公网 LSP 和逐跳 LFIB。
 
-### 三大核心技术（速记口诀：VRF隔离、RD区分、RT控制、BGP传递）
+## 5. 资料口径与版本边界
 
-| 技术 | 作用 | 类比 |
-|---|---|---|
-| **VRF/VPN实例** | PE 上每个客户一个**独立路由表**，互相隔离 | 一台路由器虚拟成多台，每个客户一个"小路由器" |
-| **RD** | Route Distinguisher，给私网路由加前缀，**区分地址重叠** | 给相同门牌号加不同"小区名" |
-| **RT** | Route Target，控制路由的**导入/导出** | 决定哪些站点能互相"看见"路由 |
-| **MP-BGP** | PE 之间传递 **VPNv4 路由**（RD+IPv4） | 跨站点搬运路由的快递车 |
+本专题以 H12-831 V1.0 官方考纲为范围，以华为官方 MPLS/LDP/BGP MPLS IP VPN 文档解释机制。
 
-> 📌 口诀（背）：**VRF 隔离路由表，RD 区分 IPv4，RT 控制进与出，BGP 传递 VPNv4，双层标签通天下**。
+- “华为默认 DU + Ordered + Liberal”“LSP 默认由 32 位主机路由触发”等是常见 VRP 产品文档口径；不同产品/版本可能存在差异，题目未指定时按教材默认口径作答。
+- 私网标签的默认分配粒度（每路由/每实例）也有产品差异，笔记只把机制作为通用知识，不把某一产品的默认值冒充所有设备的统一默认值。
+- MPLS 不专属于 TCP/IP，也不等于 MPLS VPN；MPLS VPN 只是其典型应用。
 
-### VPNv4 路由
+主要来源：
 
-- = **RD + IPv4 地址**（96 bit），解决不同客户地址重叠
-- PE 之间用 MP-BGP 在 **VPNv4 地址族**里传递
-
-### 双层标签（必考）
-
-| 标签 | 由谁分配 | 作用 |
-|---|---|---|
-| **外层标签（公网/隧道标签）** | LDP 分配 | 指导报文到出口 PE（在 P 设备转发用） |
-| **内层标签（VPN 标签）** | MP-BGP 分配 | 标识目的 VPN/VRF（出口 PE 用它找到正确客户） |
-
-数据转发：CE 发 IP 包 → 入口 PE 查 VRF 表，贴**双层标签** → P 设备只看外层标签转发（PHP 在倒数第二跳弹外层）→ 出口 PE 看内层标签，找到对应 VRF → 转发给 CE。
-
-### 配置五步法（了解，帮助理解）
-
-1. 公网 IGP（OSPF/IS-IS）让 PE/P 互通
-2. 全局 + 接口使能 **MPLS + LDP**
-3. 创建 **VPN 实例（VRF）**，配 **RD/RT**，接口绑定 VRF
-4. PE 间建 **MP-BGP VPNv4** 邻居
-5. CE-PE 路由交互（静态/OSPF/BGP）+ 引入到 BGP
-
-> 📌 排障黄金顺序：**IP 通 → LDP 通 → BGP 通 → VPNv4 通 → 路由通 → 数据通**。
-
-## 6. MPLS TE（流量工程，名词级）
-
-- MPLS TE：按业务需求规划路径，避开拥塞、优化资源利用
-- 用 RSVP-TE 建立 TE 隧道（LSP）
-- 📌 考题："MPLS 的应用有哪些？" → **VPN、流量工程 TE、QoS**。
-
-## 7. 常见误区集合
-
-| 说法 | 对错 | 理由 |
-|---|---|---|
-| P 设备维护 VRF 路由表 | ❌ | P 只做标签转发，**PE 才维护 VRF** |
-| 内层标签由 LDP 分配 | ❌ | 内层 VPN 标签由 **MP-BGP** 分配；外层才是 LDP |
-| RD 用于控制路由导入导出 | ❌ | RD 用于**区分地址**；RT 才控制导入导出 |
-| PHP 在出口 PE 弹标签 | ❌ | PHP 在**倒数第二跳**弹外层标签 |
-| MPLS VPN 中不同客户地址不能重叠 | ❌ | 正因为能重叠，才需要 RD 区分 |
-| MPLS 工作在网络层之上 | ❌ | MPLS 是"2.5层"，介于二三层之间 |
-
-## 经典题目
-
-**1.【单选】MPLS VPN 中，只负责标签转发、不感知 VPN 的设备是？**
-A. CE B. PE C. P D. RR
-> **C**。P 设备只看外层标签转发，不维护 VRF，不感知 VPN。
-
-**2.【单选】MPLS VPN 中用于区分不同客户重叠地址的是？**
-A. RT B. RD C. VRF D. LDP
-> **B**。RD（Route Distinguisher）给路由加前缀，形成 VPNv4，解决地址重叠。
-
-**3.【单选】控制 VPN 路由导入/导出的属性是？**
-A. RD B. RT C. Label D. AS_Path
-> **B**。RT（Route Target）控制路由的 import/export。
-
-**4.【单选】MPLS VPN 中内层标签由谁分配？**
-A. LDP B. MP-BGP C. OSPF D. 静态配置
-> **B**。内层 VPN 标签由 MP-BGP 分配，外层隧道标签由 LDP 分配。
-
-**5.【判断】PHP（次末跳弹出）在出口 PE 上弹出外层标签。**
-> **❌**。PHP 在**倒数第二跳** P 设备弹出外层标签，减轻出口 PE 负担。
-
-**6.【单选】MPLS VPN 中，PE 之间传递客户路由用？**
-A. 普通 IPv4 BGP B. MP-BGP 的 VPNv4 地址族 C. OSPF D. LDP
-> **B**。PE 间用 MP-BGP 在 VPNv4 地址族传递 RD+IPv4 路由。
-
-**7.【单选】MPLS 的主要应用不包括？**
-A. VPN B. 流量工程 TE C. QoS D. ARP 解析
-> **D**。MPLS 应用是 VPN/TE/QoS，不用于 ARP。
+- [H12-831 V1.0 Exam Outline](https://apigw-01.huawei.com/api/talentcommon/servlet/ignoreDownload?X-HW-ID=com.huawei.prm.talent&attachmentMask=Apkr7wABiT2VmFBPgRKelA%3D%3D&attachmentType=AttachmentTalent&dlType=Attachment&env=&verify=FHDhwEF%2FU5GYQHHtwTfjoDmJCl5xPUnyhV082jeNQ68%3D&x-appId=com.huawei.prm.talent&x-subAppId=talent_ubms_msa)
+- [华为：什么是 MPLS](https://info.support.huawei.com/info-finder/encyclopedia/zh/MPLS.html)
+- [华为：了解 LDP 标签发布与管理方式](https://support.huawei.com/enterprise/zh/doc/EDOC1100423945/b809570c)
+- [华为：MPLS 转发](https://support.huawei.com/enterprise/zh/doc/EDOC1100514134/e555f541)
+- [华为：BGP/MPLS IP VPN 特性描述](https://support.huawei.cn/enterprise/zh/doc/EDOC1100419262/a25c6489)
+- [华为：OSPF VPN 扩展与防环](https://support.huawei.com/enterprise/zh/doc/EDOC1100247735/2e3eb6b4)
