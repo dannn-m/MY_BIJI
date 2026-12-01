@@ -1,163 +1,198 @@
-# BGP 核心知识（H12-821 考点，占比 17%）
+# BGP 核心知识（H12-821 考点，占比 17%——全卷最重）
 
-> 📌 考纲位置：821 · BGP 核心知识（占比最高，17%）
-> 你的 IP 笔记里 BGP 部分记得很全（路径属性、选路规则、通告原则都有），这篇按考纲补全原理框架。
-> 考法：对等体/状态机、报文类型、路由注入、通告原则、路径属性、选路规则。
-> 关联：BGP 高级特性（RR/联盟/路由控制）在 [[04_BGP高级特性]]。
+> 📌 考纲位置：821 · BGP 核心知识（17%）
+> 包含：AS 与对等体、六报文五状态、邻居类型（EBGP/IBGP）、路由注入、通告原则、九大路径属性、选路规则、防环。
+> 考法：**报文配对、状态机顺序、下一跳问题、IBGP 水平分割、选路规则顺序、属性比较方向（高优/低优）**。BGP 是 821+831 里题量最大的单模块。
 
 ---
 
-## 1. BGP 是什么（先建立整体印象）
+## 1. 协议定位
 
-BGP（Border Gateway Protocol）是**路径矢量**路由协议， Autonomous System（AS）之间的**域间路由协议**（EGP）。
+- BGP = **外部网关协议 EGP**，自治系统（AS）间路由；当前版本 BGP-4。
+- **传输层 TCP 179 端口**（OSPF 协议号 89、IS-IS 链路层——三个协议的承载差异是必考单选）。
+  - 推论①：**邻居可非直连**（TCP 可达即可，用 Loopback 建）；推论②：**可靠传输靠 TCP，自身无重传机制**；推论③：BGP 只在**建立连接时交换增量**，之后只发变化。
+- 路径矢量：每条路由携带**完整 AS_PATH**，防环核心。
 
-- 工作在网络层，TCP 端口 **179**（必背）
-- 不追求最快收敛，追求**策略可控、稳定、可扩展**
-- 路由表巨大（互联网全表），靠丰富的路径属性做选路和策略
+## 2. 六种报文（配对题）
 
-> 📌 你的 IP 笔记金句："BGP 不会自己产生路由，需要路由注入（network / import-route）"——对，BGP 是搬运工，路由来自 IGP/静态。
+| 报文 | 作用 | 阶段 |
+|---|---|---|
+| **Open** | 协商版本/AS 号/**Hold Time（取双方较小值，0 不协商或 3s/最短默认 180s）**/RID | 会话建立 |
+| **Update** | 通告**可达路由（NLRI+路径属性）**与**撤销路由（Withdraw）** | 全程 |
+| **Keepalive** | 保活（默认 **60s**，Hold 到期前发），也用于**响应 Open**（确认建立） | 全程 |
+| **Notification** | 报告错误并**立即断开会话** | 出错时 |
+| Route-Refresh | 请求对等体**重发路由**（策略变更后不断会话刷新） | 华为支持，策略调整高频 |
+| （华为扩展） | Capability 协商在 Open 中完成（4 字节 AS、Route-Refresh 等） | 建立时 |
 
-## 2. BGP 报文类型（4 种，必背）
+> 📌 Keepalive 是 Open 的"确认"：Open→Keepalive 交替后进入 Established。
 
-| 报文 | 作用 |
-|---|---|
-| **Open** | 建立对等体连接，协商参数（AS号、Holdtime、Router ID） |
-| **Update** | 发布/撤销路由（携带路径属性 + NLRI） |
-| **Notification** | 报错并关闭连接 |
-| **Keepalive** | 保活（默认 60 秒一次） |
-| Route-Refresh（扩展） | 请求重新发布路由 |
-
-## 3. 对等体与状态机（必考）
-
-- **EBGP**：不同 AS 之间的对等体
-- **IBGP**：同一 AS 内部的对等体
-- 对等体建立需要 TCP 179 可达
-
-状态机（6 个状态，选择题爱考顺序）：
+## 3. 五状态机（顺序单选）
 
 ```
-Idle → Connect → Active → OpenSent → OpenConfirm → Established
+Idle → Connect → OpenSent → OpenConfirm → Established
 ```
 
-- **Established** = 对等体建立成功，可以交换 Update
-- 📌 你的 IP 笔记："hold time 两端不一致不影响建立邻居，取最小值"——对，Holdtime 协商取小值。
-
-## 4. 路由注入（BGP 怎么产生路由）
-
-| 方式 | 命令 | 特点 |
+| 状态 | 正在发生 | 卡住排障（831 高频） |
 |---|---|---|
-| network | `network ip mask` | 精确发布已存在的路由，最常用 |
-| import-route | `import-route ospf/static/isis` | 引入其他协议路由 |
-| aggregate | `aggregate ip mask` | 聚合路由 |
+| Idle | 未启动/等待 Start（TCP 未发起） | 无路由到对端、配置错、被策略拒绝（`peer ignore`、policy 拒绝） |
+| Connect | TCP SYN 发出未完成 | TCP 179 不通（中间设备拦端口）；Active 抖动 = TCP 反复失败 |
+| OpenSent | TCP 已通，Open 已发待响应 | AS 号不匹配、认证失败 |
+| OpenConfirm | 收到 Open，等 Keepalive | Hold Time 协商问题 |
+| Established | 邻居建立，Update 交换 | 建立后立刻断 = **RID 冲突 / 认证 / MTU** |
 
-> 📌 你的 IP 笔记有：`aggergate ip mask detail-suppressed`（明细压制）——聚合时抑制明细路由，只发聚合路由。
+> 📌 反复 Idle↔Active 震荡 = **TCP 建立失败**（不是 AS 号错——那是 OpenSent 收 Notification）；Established 后邻居正常但学不到路由 = 下一跳不可达 / 被策略过滤 / IBGP 水平分割。
 
-## 5. BGP 通告原则（你的 IP 笔记有，这里是完整版）
+## 4. 邻居类型与下一跳问题（BGP 第一坑）
 
-BGP 路由器拿到路由后怎么发布：
-
-1. **只发布最优路由**（`display bgp routing-table` 里 `*`有效 `>`最优）
-2. 从 **EBGP** 对等体学到的路由 → 发布给**所有**对等体
-3. 从 **IBGP** 对等体学到的路由 → **不发布给其他 IBGP 对等体**（IBGP 水平分割，防环）
-4. **BGP 同步**：IBGP 路由在 IGP 中可达前，不发布给 EBGP（防止路由黑洞；华为默认关闭同步）
-
-> 📌 高频判断："从 IBGP 学到的路由会发给其他 IBGP 对等体" → **❌**（水平分割）。这是路由反射器存在的原因（见 831 的 BGP 高级）。
-
-## 6. 路径属性（Path Attributes，核心，必背）
-
-### 分类
-
-| 类别 | 属性 | 说明 |
+| | EBGP | IBGP |
 |---|---|---|
-| **公认必遵** | Origin、AS_Path、Next_Hop | 所有 BGP 必须识别，Update 必带 |
-| **公认任意** | Local_Pref、Atomic_Aggregate | 所有 BGP 都识别，可选带 |
-| **可选过渡** | Community、Aggregator | 不识别也能传递 |
-| **可选非过渡** | MED、Originator_ID、Cluster_List | 不识别则丢弃 |
+| 对端 AS | 不同 | 相同 |
+| 默认下一跳 | 对端接口 IP | **"传出 AS 不变"——跨 IBGP 传播时保持 EBGP 下一跳** |
+| 环回口建邻 | 需 `peer x.x.x.x ebgp-max-hop`（TTL>1） | 需 IGP 先通（`peer connect-interface LoopBack`） |
+| 防环 | AS-PATH 含本 AS 即丢弃 | **IBGP 水平分割：从 IBGP 学到的不传给其他 IBGP** |
 
-### 关键属性逐个讲（结合你的 IP 笔记）
+**下一跳问题（必考场景题）**：
+```
+AS100 --EBGP-- R1 --IBGP-- R2 --EBGP-- AS300
+```
+R2 从 R1 学到 EBGP 路由下一跳 = R1 的 EBGP 对端地址；R2 传给 AS300 前传 IBGP 时**下一跳不变**——AS300 侧若不处理则不可达。
+解决：R2/R1 上 `peer x.x.x.x next-hop-local`（对 IBGP 对等体宣告时把下一跳改为自己）。
 
-| 属性 | 作用 | 传播范围 | 大/小优 |
+## 5. 路由注入（三种方式辨析）
+
+| 方式 | 命令 | 产生的路由 | 特点 |
 |---|---|---|---|
-| **AS_Path** | 记录经过的 AS 号，防环+选路 | 跨 AS 累加 | **越短越优** |
-| **Origin** | 起源：IGP(i) > EGP(e) > Incomplete(?) | 全域 | i>e>? |
-| **Next_Hop** | 下一跳 | 见下方规则 | — |
-| **Local_Pref** | 本地优先级，控制**出流量** | **只传 IBGP** | **越大越优**（默认100） |
-| **MED** | 多出口鉴别，控制**进流量** | 传给相邻 AS | **越小越优**（默认0） |
-| **Community** | 团体属性，批量打标 | 可传递 | — |
-| **Preferred-Value** | 华为私有，本地有效 | **不传递** | 越大越优 |
+| Network | `network x.x.x.x mask m` | BGP 原生路由 | **前提：路由表中存在该前缀（精确匹配，含掩码）**；ORIGIN=i（IGP） |
+| 引入 | `import-route direct/static/ospf` | BGP 原生 | 批量导入；ORIGIN=**?**（incomplete，不完全）；可配 route-policy 过滤/改属性 |
+| 聚合 | `aggregate x.x.x.x m` | 汇总路由 | ORIGIN=i？不，华为聚合路由 ORIGIN=**i**（完整）+ **ATOMIC_AGGREGATE** 标记；`detail-suppressed` 抑制明细 |
 
-**Next_Hop 规则**（你的 IP 笔记有，补全）：
-- 向 EBGP 发 / 本地始发向 IBGP 发 → 下一跳设为本地接口地址
-- 从 EBGP 收到路由再发给 IBGP → **下一跳不变**（所以 IBGP 常需 `peer x.x.x.x next-hop-local`）
+> 📌 ORIGIN 属性三值比较（**i > e > ?**，即 IGP 优先、incomplete 最差）——network/import-route 的 ORIGIN 差异是高频单选。
 
-**公认团体属性**（你的 IP 笔记有）：
-- `internet`：默认，可自由传递
-- `no-advertise`：不发给任何对等体
-- `no-export`：不出 AS
-- `no-export-subconfed`：不出联盟
+## 6. 九大路径属性（BGP 的灵魂）
 
-> 📌 高频对比：Local_Pref 管**出方向**流量（影响本 AS 怎么出去），越大越优，只传 IBGP；MED 管**进方向**流量（影响别的 AS 怎么进来），越小越优，传给相邻 AS。
+| 属性 | 类别 | 作用 | 优先方向 |
+|---|---|---|---|
+| **NEXT_HOP** | Well-known mandatory | 下一跳 | — |
+| **AS_PATH** | Well-known mandatory | 记录经过的 AS；**选路越短越优**；防环依据 | 越短越优 |
+| **ORIGIN** | Well-known mandatory | 路由起源 i / e / ? | i>e? 次序优 |
+| **LOCAL_PREF** | Well-known **discretionary** | **仅在 IBGP 间传播，控制本 AS 出口**（默认 100） | **越大越优** |
+| **MED** | Optional **non-transitive** | 传给邻 AS，**影响对方 AS 进入本 AS 的选路**（比较的是"来向"） | **越小越优** |
+| **NEXT_HOP_LOCAL**（peer 命令） | — | 对 IBGP 对等体改下一跳为自己 | — |
+| **COMMUNITY** | Optional transitive | 团体标记/动作（NO_EXPORT 不出 AS、NO_ADVERTISE 不传任何对等体） | — |
+| **ATOMIC_AGGREGATE** | Well-known discretionary | 汇总丢失 AS_PATH 明细的警示标记 | — |
+| **AGGREGATOR** | Optional transitive | 记录谁做的聚合（AS+RID） | — |
 
-## 7. 路由选路规则（背前几条，你的 IP 笔记有全版）
+> 📌 三分类必背：**公认必遵（NEXT_HOP/AS_PATH/ORIGIN）/ 公告自选（LOCAL_PREF/MED 不算——MED 是可选）/ 可选传递（COMMUNITY、AGGREGATOR）/ 可选非传递（MED、ORIGINATOR_ID、CLUSTER_LIST）**。
+> 高频陷阱：**MED 是 Optional non-transitive**（不传给下一个 AS）；**LOCAL_PREF 只在 AS 内传播**（EBGP 出去被剥离）。
 
-下一跳可达 → 然后按序比较：
+## 7. 华为 BGP 选路规则（顺序必考，简化 8 步版）
 
-1. **Preferred-Value**：越大越优（华为私有）
-2. **Local_Preference**：越大越优
-3. **路由始发类型**：本地聚合 > network > import
-4. **AS_Path**：越短越优
-5. **Origin**：i > e > ?
-6. **MED**：越小越优
-7. **EBGP 优于 IBGP**
-8. **下一跳 IGP 开销**：越小越优
-9. 以上全同 → 负载分担
+```
+① 首选 PREFER_VALUE（华为私有，默认0，越大越优）
+② LOCAL_PREF（IBGP 间，默认100，越大越优）
+③ 依次选：本地手动聚合 > 自动聚合 > network > import-route > 对等体学来（本地路由优先）
+④ AS_PATH 越短越优
+⑤ ORIGIN：i > e > ?
+⑥ MED 越小越优
+⑧ EBGP 优于 IBGP（同前缀）
+⑨ IGP 到 NEXT_HOP 的 Cost 更小者优
+⑩ 等价则比 Cluster_List 长度 / RID / 对端地址等
+```
 
-> 📌 口诀：**PV → LP → 本地 → AS 短 → Origin → MED 小 → EBGP 优先 → IGP 近**。
+> 📌 记忆主线：**先问谁教的（1-3），再问路多远（4-6），再问邻居类型（7-8），再问怎么到下一跳（9）**。
+> 最常考对比：
+> - LOCAL_PREF **大**优 vs MED **小**优（出向 vs 入向）；
+> - 前缀相同情况下 **EBGP 优于 IBGP**（第 8 步）；
+> - MED 比较**默认只在同相邻 AS 的路由间进行**（compare 不同 AS 需 `compare-different-as-med`）——高阶陷阱。
 
-## 8. EBGP vs IBGP 对比（必考）
+## 8. 通告原则（三大件，判断题金矿）
 
-| 维度 | EBGP | IBGP |
+1. **只通告自己使用的最优路由**（本地表里的非最优 BGP 路由不外传）；
+2. **EBGP 学的传给所有 IBGP/EBGP 对等体；IBGP 学的只传 EBGP**（水平分割）；
+3. **非同步开启**（华为默认 non-sync，IGP 同步检查已废弃，但"同步"概念会考：曾经要求 IBGP 路由必须 IGP 可达才转发）。
+
+## 9. 防环双机制
+
+| | EBGP | IBGP |
 |---|---|---|
-| 对等体 | 不同 AS | 同一 AS |
-| 防环 | AS_Path | 水平分割（不转发给其他 IBGP） |
-| TTL | 默认 1（直连，需 `ebgp-max-hop` 改） | 默认 255 |
-| Next_Hop | 发时改为自己 | 不变（需 next-hop-local） |
+| 机制 | **AS_PATH 含本 AS → 丢弃** | **水平分割：IBGP 学到的不再传给其他 IBGP** |
+| 副作用 | allow-as-in 可豁免（Hub-Spoke MPLS VPN 场景） | **全互联需求 → 路由反射器 RR / 联盟解决**（见 [[01_BGP_RR与联盟]]） |
 
-## 9. 常见误区集合
+## 10. 常见误区集合
 
 | 说法 | 对错 | 理由 |
 |---|---|---|
-| BGP 用 UDP 179 | ❌ | **TCP** 179 |
-| Local_Pref 传给 EBGP | ❌ | 只传 **IBGP** |
-| MED 越大越优 | ❌ | MED **越小**越优 |
-| AS_Path 越长越优 | ❌ | **越短**越优 |
-| IBGP 学到的路由转发给其他 IBGP | ❌ | 水平分割禁止 |
-| Preferred-Value 会传给对端 | ❌ | 华为私有，**本地有效** |
+| BGP 使用 UDP 179 | ❌ | **TCP 179** |
+| BGP 邻居必须直连 | ❌ | TCP 可达即可；EBGP 非直连需 ebgp-max-hop |
+| LOCAL_PREF 会传给 EBGP 对端 | ❌ | 仅 IBGP 间传播，出 AS 剥离 |
+| MED 会跨 AS 再传 | ❌ | Optional non-transitive，邻 AS 收到后不外传 |
+| MED 越大越优 | ❌ | 越小越优（"过来时花的钱越少越好"） |
+| network 命令不需要路由表里有该路由 | ❌ | 前提：表中存在**精确匹配**（含掩码）条目 |
+| import-route 引入的路由 ORIGIN 是 i | ❌ | **?（incomplete）** |
+| 邻居 Idle↔Active 震荡说明 AS 号配错 | ❌ | 那是 TCP 层问题；AS 号错在 OpenSent 收 Notification |
+| IBGP 学到的路由可以传给其他 IBGP | ❌ | 水平分割禁止 |
+| ATOMIC_AGGREGATE 是可选属性 | ❌ | 公认自选（well-known discretionary） |
 
 ## 经典题目
 
-**1.【单选】BGP 使用哪个端口？**
-A. UDP 89 B. TCP 179 C. UDP 500 D. TCP 443
-> **B**。BGP 用 TCP 179，可靠传输。
+**1.【单选】BGP 传输承载于？**
+A. UDP 179 B. TCP 179 C. IP 协议 89 D. 链路层
+> **B**。TCP 179；OSPF=IP 89；IS-IS=链路层。
 
-**2.【单选】控制本 AS 出流量、只传给 IBGP 的属性是？**
-A. MED B. Local_Pref C. AS_Path D. Community
-> **B**。Local_Pref 越大越优，只传 IBGP，控制出流量。
+**2.【单选】BGP 状态机正确顺序是？**
+A. Idle→OpenSent→Connect→OpenConfirm→Established
+B. Idle→Connect→OpenSent→OpenConfirm→Established
+C. Idle→Connect→OpenConfirm→OpenSent→Established
+D. Idle→Active→OpenSent→Established
+> **B**。TCP 先通（Connect），再 Open（OpenSent→OpenConfirm），后确认（Established）。
 
-**3.【单选】MED 属性如何选优？**
-A. 越大越优 B. 越小越优 C. 随意 D. 不看 MED
-> **B**。MED 默认 0，越小越优，影响别的 AS 进入本 AS 的流量。
+**3.【单选】用于撤销路由和通告路由的 BGP 报文是？**
+A. Open B. Update C. Keepalive D. Notification
+> **B**。Update 同时携带 NLRI 可达与 Withdraw 撤销列表。
 
-**4.【判断】从 IBGP 对等体学到的路由会发布给其他 IBGP 对等体。**
-> **❌**。IBGP 水平分割禁止，这是路由反射器要解决的问题。
+**4.【单选】IBGP 学到的路由下一跳默认？**
+A. 改为自己 B. 保持不变（原 EBGP 下一跳）C. 丢弃 D. 改为 RID
+> **B**。这是下一跳问题的根源；`peer next-hop-local` 修正。
 
-**5.【单选】BGP 状态机中，对等体建立成功的状态是？**
-A. Connect B. Active C. OpenConfirm D. Established
-> **D**。Established 才能交换 Update。
+**5.【单选】控制本 AS 从多个出口离开的属性是？**
+A. MED B. LOCAL_PREF C. AS_PATH D. ORIGIN
+> **B**。LOCAL_PREF 大者优，IBGP 传播，出向选路。
 
-**6.【单选】以下哪个属性是华为私有、本地有效不传递的？**
-A. Local_Pref B. MED C. Preferred-Value D. AS_Path
-> **C**。Preferred-Value 华为私有，仅本地有效。
+**6.【单选】影响**邻 AS**进入本 AS 流量的属性是？**
+A. LOCAL_PREF B. MED C. COMMUNITY D. NEXT_HOP
+> **B**。MED 在路由**发出方向**携带，控制**对端入向**选路；越小越优。
 
-**7.【判断】从 EBGP 学到的路由发布给 IBGP 时，下一跳自动改为本地地址。**
-> **❌**。下一跳**不变**，需手工 `peer x next-hop-local`。
+**7.【单选】ORIGIN 属性优先顺序？**
+A. ? > e > i B. i > e > ? C. e > i > ? D. i > ? > e
+> **B**。IGP 最优，incomplete 最差。
+
+**8.【单选】`import-route ospf` 引入的 BGP 路由 ORIGIN 值为？**
+A. i B. e C. ? D. 无
+> **C**。引入来源不完全可知 → incomplete。
+
+**9.【单选】IBGP 水平分割指？**
+A. IBGP 学到的路由不传给 EBGP B. IBGP 学到的不传给其他 IBGP C. EBGP 学到的不传 IBGP D. 同 AS 路由不传
+> **B**。防环副作用 → 全互联或 RR。
+
+**10.【单选】AS_PATH 防环的判断依据是？**
+A. 路径长度 B. 路径中含本 AS 号则丢弃 C. RID 重复 D. Cluster_List
+> **B**。收到含本 AS 的 Update 即丢弃（allow-as-in 例外）。
+
+**11.【单选】策略变更后不断会话请求对端重发路由的报文是？**
+A. Route-Refresh B. Keepalive C. Soft-Reset（报文名） D. Notification
+> **A**。Route-Refresh（软重置的基础报文）。
+
+**12.【单选】同前缀下 EBGP 与 IBGP 路由谁优？**
+A. EBGP B. IBGP C. 比 MED D. 比下一跳
+> **A**。选路第 8 步：EBGP 优于 IBGP。
+
+**13.【单选】COMMUNITY 值 NO_EXPORT 的含义是？**
+A. 不通告给任何对等体 B. 不通告给 EBGP 对等体（不出 AS）C. 丢弃路由 D. 只传 IBGP 一跳
+> **B**。NO_EXPORT 不出 AS；NO_ADVERTISE 才是不传任何对等体。
+
+**14.【单选】华为 BGP 选路中最先比较的是？**
+A. LOCAL_PREF B. AS_PATH C. PrefVal（华为私有）D. MED
+> **C**。PrefVal（PREFER_VALUE）第一，越大越优。
+
+---
+> 关联：RR/联盟/聚合/团体详见 [[04_BGP高级特性]] 专题 [[01_BGP_RR与联盟]]、[[02_BGP路由控制与聚合]]；BGP for IPv6 见 [[04_BGP4+原理与配置]]；MPLS VPN 的 MP-BGP 见 [[04_MPLS_VPN路由交互]]。
