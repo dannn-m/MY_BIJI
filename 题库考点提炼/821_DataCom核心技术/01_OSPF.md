@@ -25,12 +25,12 @@ Down → Init → 2-Way → ExStart → Exchange → Loading → Full
 - 认证字段 Auth Type=1 → 简单明文密码；接口认证与区域认证同开时，**接口认证优先**
 
 ## 3. 网络类型（高频表格）
-| 网络类型 | 缺省链路层 | Hello | 发送方式 | DR/BDR | 需同网段掩码 |
-|---|---|---|---|---|---|
-| Broadcast | Ethernet | 10s / Dead 40s | Hello/LSU 组播，DD/LSR 单播 | 选 | 是 |
-| P2P | PPP、HDLC | 10s / 40s | **所有报文组播** | 不选 | 否 |
-| NBMA | 帧中继 | 30s | **所有报文单播**，需手工 peer | 选 | 是 |
-| P2MP | **必须手工指定** | 30s | Hello 组播 | 不选 | 是 |
+| 网络类型      | 缺省链路层      | Hello          | 发送方式                   | DR/BDR | 需同网段掩码 |
+| --------- | ---------- | -------------- | ---------------------- | ------ | ------ |
+| Broadcast | Ethernet   | 10s / Dead 40s | Hello/LSU 组播，DD/LSR 单播 | 选      | 是      |
+| P2P       | PPP、HDLC   | 10s / 40s      | **所有报文组播**             | 不选     | 否      |
+| NBMA      | 帧中继        | 30s            | **所有报文单播**，需手工 peer    | 选      | 是      |
+| P2MP      | **必须手工指定** | 30s            | Hello 组播               | 不选     | 是      |
 
 - 以组播发 Hello 的：P2P、P2MP、Broadcast
 - 不选 DR/BDR：P2P、P2MP
