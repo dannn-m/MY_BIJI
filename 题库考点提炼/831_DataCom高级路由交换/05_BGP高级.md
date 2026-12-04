@@ -33,8 +33,10 @@
 - `filter-policy`、`route-policy` 都可过滤 BGP 路由
 
 ## 6. BFD 联动与邻居超时
-- EBGP 直连 + BFD（min-tx 1000、min-rx 1000、detect 3）→ 链路断后 **6s** 邻居 down
-- **IBGP over Loopback** + OSPF 底层：接口 shutdown 后 BGP 邻居要等 **Hold Time 180s**（BFD 没绑在 Loopback 上）
+- **检测时间 = detect-multiplier × 报文间隔**。`min-tx 1000 / min-rx 1000 / detect-multiplier 6` → 1000ms × 6 = **6s**
+- 上面这套参数（1000×6）配在 **BGP 进程**上：无论 EBGP 直连还是 IBGP over Loopback，链路断后都是 **6s** 邻居 down（BFD 检测到即刻通知 BGP）
+- **BGP 没开 BFD、只有 OSPF 开了 BFD**：OSPF 能毫秒级感知，但 BGP 感知不到 → 只能等 **Hold Time 180s**（BGP 缺省 Keepalive 60s，Hold = 3 倍）。这是题库最常挖的坑，看清 BFD 开在**哪个协议**上
+- 干扰项固定是 **3s / 40s / 60s / 180s**：6s 那个参数一定配 detect-multiplier **6**；如果题干里 detect 是 3，答案才是 3s
 - BGP 缺省 Keepalive 60s / Hold 180s
 
 ## 7. 其他
