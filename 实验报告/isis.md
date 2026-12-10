@@ -2,4 +2,5 @@
 - 建立邻接需要 ip 处于同网段
 - 在 p 2 p 不选举 BIS
 - 通过 isis cirut type 可以更改链路类型
+- DIS 通过比较接口 mac，大者胜出
 - 
