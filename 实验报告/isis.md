@@ -4,3 +4,4 @@
 - 通过 isis cirut type 可以更改链路类型
 - DIS 通过比较接口 mac，大者胜出
 - 通过 import 可以引入外部路由，缺省是引入 L 2，记得修改，引入静态等外部路由会让设备产生新的 LSP 分片号增加
+- 通过在 isis 进程视图配置 is-name 可以将 LSDB 中的 sys ID 改为我们配置的名字
