@@ -1,3 +1,4 @@
 - 开启
 	- stelnet sever en
-	- 
+- ssh user xxx authentication－type （）
+- 
