@@ -1,6 +1,4 @@
 {
   "attachmentFolderPath": "图片",
-  "userIgnoreFilters": [
-    "图片/"
-  ]
+  "userIgnoreFilters": null
 }
